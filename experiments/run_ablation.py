@@ -793,16 +793,16 @@ def run_ablation(args: argparse.Namespace) -> dict[str, Any]:
         winners[method] = best_rec["params"]
         return best_rec
 
-    # M1: Wide Isotropic Gaussian IC sweep
-    m1_grid = [{"sigma0": s} for s in ([0.05, 0.5, 2.0, 6.0] if args.model == "regional_advdiff" else [0.02, 0.10, 0.50, 2.0])]
+    # M1: Wide Isotropic Gaussian IC sweep (shifted upward for FCN per MPS range-finder)
+    m1_grid = [{"sigma0": s} for s in ([0.05, 0.5, 2.0, 6.0] if args.model == "regional_advdiff" else [0.50, 2.0, 6.0, 15.0])]
     _eval_grid("M1_Gaussian", m1_grid)
 
     # M2: Multi-Scale Variable-Aware IC (fraction of climatological std)
-    m2_grid = [{"sigma_ic": s} for s in ([0.05, 0.20, 0.50, 1.00] if args.model == "regional_advdiff" else [0.01, 0.05, 0.15, 0.35])]
+    m2_grid = [{"sigma_ic": s} for s in ([0.05, 0.20, 0.50, 1.00] if args.model == "regional_advdiff" else [0.02, 0.05, 0.09, 0.15])]
     _eval_grid("M2_MultiScale", m2_grid)
 
     # M3: Bred Vector IC (seeded by M2)
-    m3_grid = [{"sigma_bv": s, "k_bv": k_bv_default} for s in ([0.10, 0.40, 0.85, 1.40] if args.model == "regional_advdiff" else [0.02, 0.08, 0.20])]
+    m3_grid = [{"sigma_bv": s, "k_bv": k_bv_default} for s in ([0.10, 0.40, 0.85, 1.40] if args.model == "regional_advdiff" else [0.015, 0.035, 0.06, 0.12])]
     best_m3 = _eval_grid("M3_BredVector", m3_grid)
     if args.mode == "colab_t4":
         alt = {"sigma_bv": best_m3["params"]["sigma_bv"], "k_bv": 2}
@@ -821,12 +821,12 @@ def run_ablation(args: argparse.Namespace) -> dict[str, Any]:
     sigma_bv_star = best_m3["params"]["sigma_bv"]
     k_bv_star = best_m3["params"]["k_bv"]
 
-    # M4: Coupled IC-vs-Rollout Variance-Split Sweep
-    alphas = [0.35, 1.0] if args.mode == "smoke" else [0.35, 0.65, 1.0]
+    # M4: Coupled IC-vs-Rollout Variance-Split Sweep (centered on MPS-verified stable ridge)
+    alphas = [0.30, 0.90] if args.mode == "smoke" else [0.30, 0.60, 0.90]
     rollout_tiers = (
         [(0.15, 0.05), (0.30, 0.14), (0.45, 0.26)]
         if args.model == "regional_advdiff"
-        else ([(0.15, 0.0), (0.25, 0.02), (0.40, 0.05)] if args.mode == "smoke" else [(0.15, 0.01), (0.25, 0.025), (0.35, 0.045)])
+        else ([(0.08, 0.0), (0.15, 0.005), (0.24, 0.015)] if args.mode == "smoke" else [(0.08, 0.0), (0.15, 0.005), (0.24, 0.015)])
     )
     m4_grid = [
         {
@@ -845,7 +845,7 @@ def run_ablation(args: argparse.Namespace) -> dict[str, Any]:
 
     # Backscatter sweep at winning (alpha_ic, sppt_std, add_amp)
     bs_candidates = (
-        [0.06, 0.14] if args.model == "regional_advdiff" else ([0.03] if args.mode == "smoke" else [0.015, 0.03])
+        [0.06, 0.14] if args.model == "regional_advdiff" else ([0.015] if args.mode == "smoke" else [0.01, 0.025])
     )
     for bs_idx, bs_val in enumerate(bs_candidates):
         cand = dict(best_m4["params"])
