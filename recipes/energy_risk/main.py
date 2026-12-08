@@ -296,7 +296,8 @@ def main() -> None:
     """Command-line entry point."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument(
-        "mode", choices=["smoke", "tune", "explore", "explore-t2m", "evaluate"]
+        "mode",
+        choices=["smoke", "tune", "explore", "explore-t2m", "case", "evaluate"],
     )
     parser.add_argument("--explore-times", nargs="+", default=TUNING_TIMES[:1])
     parser.add_argument(
@@ -358,6 +359,24 @@ def main() -> None:
         )
         (args.out / f"explore_{tag}_m{args.nensemble}_{grid_tag}.txt").write_text(table)
         logger.success("joint scan done\n" + table)
+        return
+
+    if args.mode == "case":
+        # One cheap run of the case study that keeps member fields for figures.
+        if args.ic_amp is None:
+            raise SystemExit("case needs --ic-amp (and optionally --sppt-amp)")
+        sppt = args.sppt_amp or 0.0
+        truth = build_truth_cache(EVAL_TIMES, 20, args.out / "truth_eval.nc")
+        cfg = Config(
+            f"case_ic{args.ic_amp}_sppt{sppt}_m{args.nensemble}",
+            args.ic_amp,
+            sppt,
+            times=[CASE_TIME],
+            nensemble=args.nensemble,
+            member_chunk=args.member_chunk,
+            case_time=CASE_TIME,
+        )
+        run(cfg, model, truth, args.out)
         return
 
     if args.mode == "explore-t2m":

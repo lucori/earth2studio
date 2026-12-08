@@ -46,6 +46,10 @@ BLUES = LinearSegmentedColormap.from_list(
     "blues",
     ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"],
 )
+# Member spread: a neutral single-hue ramp, distinct from the wind-speed blues.
+SPREAD = LinearSegmentedColormap.from_list(
+    "spread", ["#f2f2f2", "#c2c2c2", "#8f8f8f", "#5c5c5c", "#191919"]
+)
 LABEL = {"A": "A: Gaussian IC", "B": "B: Gaussian IC + SPPT"}
 UNITS = {"z500": "m² s⁻²", "t2m": "K", "ws100m": "m s⁻¹"}
 
@@ -328,6 +332,93 @@ def gif_case(
     plt.close(fig)
 
 
+def collapse_figures(
+    case: xr.DataArray, truth: xr.DataArray, case_time: str, out_dir: Path
+) -> None:
+    """Static panel and GIF of member fields, ERA5 and member spread for one run."""
+    t0 = np.datetime64(case_time, "s")
+    region = Region()
+    leads = case["lead_time"].values
+    lon, lat = case["lon"].values, case["lat"].values
+    n = min(3, case.sizes["ensemble"])
+
+    def era5(lead: np.timedelta64) -> xr.DataArray:
+        u = truth.sel(time=t0 + lead, variable="u100m")
+        v = truth.sel(time=t0 + lead, variable="v100m")
+        return region.crop(np.sqrt(u**2 + v**2))
+
+    def stats(i: int) -> tuple[xr.DataArray, float, float]:
+        members = case.isel(lead_time=i)
+        spread = members.std("ensemble", ddof=1)
+        error = np.abs(members.mean("ensemble").values - era5(leads[i]).values)
+        return spread, float(spread.mean()), float(error.mean())
+
+    rows = ["ERA5"] + [f"member {m}" for m in range(n)] + ["member spread"]
+
+    def draw(axes: np.ndarray, i: int, label_rows: bool) -> list:
+        spread, s_mean, e_mean = stats(i)
+        fields = [era5(leads[i])] + [
+            case.isel(ensemble=m, lead_time=i) for m in range(n)
+        ]
+        meshes = []
+        for r, ax in enumerate(axes):
+            ax.clear()
+            ax.grid(False)
+            ax.tick_params(labelsize=6)
+            if r < len(fields):
+                meshes.append(
+                    ax.pcolormesh(lon, lat, fields[r], cmap=BLUES, vmin=0, vmax=25)
+                )
+            else:
+                meshes.append(
+                    ax.pcolormesh(lon, lat, spread, cmap=SPREAD, vmin=0, vmax=4)
+                )
+                ax.set_xlabel(
+                    f"spread {s_mean:.1f}, error {e_mean:.1f} m s⁻¹",
+                    color=INK2,
+                    fontsize=7,
+                )
+            if label_rows:
+                ax.set_ylabel(rows[r], color=INK, fontsize=8)
+        return meshes
+
+    # Static panel: rows are ERA5, members and spread; columns are lead times.
+    picks = [0, 4, 12, 20]
+    fig, grid = plt.subplots(
+        n + 2, len(picks), figsize=(2.2 * len(picks), 1.6 * (n + 2)), sharex=True
+    )
+    for c, i in enumerate(picks):
+        meshes = draw(grid[:, c], i, label_rows=c == 0)
+        hours = leads[i] / np.timedelta64(1, "h")
+        grid[0, c].set_title(f"lead {hours:.0f} h", color=INK, fontsize=8)
+    fig.subplots_adjust(right=0.85, hspace=0.35)
+    cax = fig.add_axes([0.87, 0.35, 0.015, 0.5])
+    fig.colorbar(meshes[0], cax=cax, label="100 m wind speed (m s⁻¹)")
+    sax = fig.add_axes([0.87, 0.11, 0.015, 0.14])
+    fig.colorbar(meshes[-1], cax=sax, label="spread (m s⁻¹)")
+    fig.savefig(out_dir / "collapse.png")
+    plt.close(fig)
+
+    # Animation: one row, one frame per 6 h lead.
+    fig, axes = plt.subplots(1, n + 2, figsize=(2.1 * (n + 2), 2.6), sharey=True)
+    fig.subplots_adjust(top=0.78, bottom=0.2, right=0.9)
+    title = fig.suptitle("", color=INK, y=0.98)
+
+    def frame(i: int) -> list:
+        draw(axes, i, label_rows=False)
+        for ax, name in zip(axes, rows):
+            ax.set_title(name, color=INK, fontsize=8, loc="left")
+        hours = leads[i] / np.timedelta64(1, "h")
+        title.set_text(
+            f"Gaussian IC perturbation only, init {case_time}Z, lead {hours:.0f} h"
+        )
+        return [title]
+
+    anim = FuncAnimation(fig, frame, frames=len(leads))
+    anim.save(out_dir / "collapse.gif", writer=PillowWriter(fps=3))
+    plt.close(fig)
+
+
 def summary(
     runs: dict[str, xr.Dataset], tables: dict[str, pd.DataFrame], out: Path
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -371,8 +462,19 @@ def main() -> None:
     p.add_argument("--truth", type=Path, default=Path("outputs/truth_eval.nc"))
     p.add_argument("--case-time", default="2020-02-06T00")
     p.add_argument("--figures", type=Path, default=Path("figures"))
+    p.add_argument(
+        "--collapse", type=Path, default=None, help="case_*.nc: collapse figures only"
+    )
     args = p.parse_args()
     args.figures.mkdir(parents=True, exist_ok=True)
+    if args.collapse is not None:
+        collapse_figures(
+            xr.open_dataarray(args.collapse),
+            xr.open_dataarray(args.truth),
+            args.case_time,
+            args.figures,
+        )
+        return
 
     runs = {
         "A": xr.open_dataset(args.outputs / f"{args.a}.nc"),
