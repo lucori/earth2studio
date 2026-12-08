@@ -266,9 +266,11 @@ def sweep(
     return best, scores
 
 
-def explore_table(paths: dict[tuple[float, float], Path]) -> str:
+def explore_table(
+    paths: dict[tuple[float, float], Path], reference: tuple[float, float]
+) -> str:
     """Relative CRPS per variable and 100 m wind SSR by lead for a joint scan."""
-    ref = xr.open_dataset(paths[min(paths)])["crps"].mean("time")
+    ref = xr.open_dataset(paths[reference])["crps"].mean("time")
     rows = []
     for (a, s), path in sorted(paths.items()):
         ds = xr.open_dataset(path)
@@ -295,6 +297,12 @@ def main() -> None:
         "mode", choices=["smoke", "tune", "explore", "explore-t2m", "evaluate"]
     )
     parser.add_argument("--explore-times", nargs="+", default=TUNING_TIMES[:1])
+    parser.add_argument(
+        "--explore-ic-amps", nargs="+", type=float, default=EXPLORE_IC_AMPS
+    )
+    parser.add_argument(
+        "--explore-sppt-amps", nargs="+", type=float, default=EXPLORE_SPPT_AMPS
+    )
     parser.add_argument("--ic-amp", type=float, default=None)
     parser.add_argument("--sppt-amp", type=float, default=None)
     parser.add_argument("--nensemble", type=int, default=16)
@@ -318,24 +326,34 @@ def main() -> None:
         times = args.explore_times
         tag = "_".join(t[5:10] for t in times)
         truth = build_truth_cache(times, 20, args.out / f"truth_explore_{tag}.nc")
+        # The default grid's (smallest IC amplitude, no SPPT) anchors every score,
+        # so tables from extra grids compare with the main one.
+        reference = (EXPLORE_IC_AMPS[0], 0.0)
+        grid = [reference] + [
+            (a, s) for a in args.explore_ic_amps for s in args.explore_sppt_amps
+        ]
         paths = {}
-        for a in EXPLORE_IC_AMPS:
-            for s in EXPLORE_SPPT_AMPS:
-                cfg = Config(
-                    f"explore_{tag}_m{args.nensemble}_ic{a}_sppt{s}",
-                    a,
-                    s,
-                    times=times,
-                    nensemble=args.nensemble,
-                    member_chunk=args.member_chunk,
-                )
-                path = args.out / f"{cfg.name}.nc"
-                if not path.exists():
-                    run(cfg, model, truth, args.out)
-                paths[(a, s)] = path
-                logger.info("scan so far\n" + explore_table(paths))
-        table = explore_table(paths)
-        (args.out / f"explore_{tag}_m{args.nensemble}.txt").write_text(table)
+        for a, s in dict.fromkeys(grid):
+            cfg = Config(
+                f"explore_{tag}_m{args.nensemble}_ic{a}_sppt{s}",
+                a,
+                s,
+                times=times,
+                nensemble=args.nensemble,
+                member_chunk=args.member_chunk,
+            )
+            path = args.out / f"{cfg.name}.nc"
+            if not path.exists():
+                run(cfg, model, truth, args.out)
+            paths[(a, s)] = path
+            logger.info("scan so far\n" + explore_table(paths, reference))
+        table = explore_table(paths, reference)
+        grid_tag = (
+            "-".join(map(str, args.explore_ic_amps))
+            + "_"
+            + "-".join(map(str, args.explore_sppt_amps))
+        )
+        (args.out / f"explore_{tag}_m{args.nensemble}_{grid_tag}.txt").write_text(table)
         logger.success("joint scan done\n" + table)
         return
 
