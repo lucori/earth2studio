@@ -33,6 +33,7 @@ from earth2studio.models.px.aurora1p5 import (
 from earth2studio.models.px.base import PrognosticModel
 from earth2studio.models.px.camulator import CAMulator
 from earth2studio.models.px.cbottle_video import CBottleVideo
+from earth2studio.models.px.chunked import MemberChunked
 from earth2studio.models.px.datareplay import DataReplay
 from earth2studio.models.px.dlesym import (
     DLESyM,

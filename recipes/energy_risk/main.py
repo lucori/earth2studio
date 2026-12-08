@@ -41,7 +41,7 @@ from loguru import logger
 
 from earth2studio.data import ARCO, NCAR_ERA5, DataArrayFile
 from earth2studio.models.dx import WindPowerCF
-from earth2studio.models.px import FCN, StochasticRollout
+from earth2studio.models.px import FCN, MemberChunked, StochasticRollout
 from earth2studio.perturbation import Gaussian
 from earth2studio.run.pipeline import Pipeline
 from earth2studio.run.runner import PrognosticRunner
@@ -78,6 +78,7 @@ class Config:
     nensemble: int = 16
     nsteps: int = 20  # 5 days of 6 h steps
     case_time: str | None = None
+    member_chunk: int = 4  # members per FCN forward pass (activation memory)
 
 
 class CaseRecorder:
@@ -170,10 +171,13 @@ def build_truth_cache(times: list[str], nsteps: int, path: Path) -> DataArrayFil
 
 def run(cfg: Config, model: FCN, truth: DataArrayFile, out: Path) -> xr.Dataset:
     """Run one configuration through Pipeline and save its scores."""
+    # Whole ensemble per work item (the scorer needs every member per lead),
+    # but FCN's forward pass sees member_chunk members at a time.
+    base = MemberChunked(model, cfg.member_chunk)
     prognostic = (
-        StochasticRollout(model, amp=cfg.sppt_amp, nonnegative=NONNEGATIVE, seed=SEED)
+        StochasticRollout(base, amp=cfg.sppt_amp, nonnegative=NONNEGATIVE, seed=SEED)
         if cfg.sppt_amp > 0
-        else model
+        else base
     )
     # IC noise in units of each variable's climatological std (FCN's scaler).
     amplitude = cfg.ic_amp * model.scale.detach().cpu().reshape(-1, 1, 1)
@@ -230,6 +234,7 @@ def main() -> None:
     parser.add_argument("--ic-amp", type=float, default=None)
     parser.add_argument("--sppt-amp", type=float, default=None)
     parser.add_argument("--nensemble", type=int, default=16)
+    parser.add_argument("--member-chunk", type=int, default=4)
     parser.add_argument("--out", type=Path, default=Path("outputs"))
     args = parser.parse_args()
 
@@ -250,7 +255,11 @@ def main() -> None:
         paths = []
         for a in IC_AMPS:
             cfg_a = Config(
-                f"tune_A_ic{a}", a, times=TUNING_TIMES, nensemble=args.nensemble
+                f"tune_A_ic{a}",
+                a,
+                times=TUNING_TIMES,
+                nensemble=args.nensemble,
+                member_chunk=args.member_chunk,
             )
             run(cfg_a, model, truth, args.out)
             paths.append(args.out / f"{cfg_a.name}.nc")
@@ -265,6 +274,7 @@ def main() -> None:
                 s,
                 times=TUNING_TIMES,
                 nensemble=args.nensemble,
+                member_chunk=args.member_chunk,
             )
             run(cfg_b, model, truth, args.out)
             paths.append(args.out / f"{cfg_b.name}.nc")
@@ -291,7 +301,12 @@ def main() -> None:
     for name, sppt in (("A", 0.0), ("B", args.sppt_amp)):
         run(
             Config(
-                name, args.ic_amp, sppt, nensemble=args.nensemble, case_time=CASE_TIME
+                name,
+                args.ic_amp,
+                sppt,
+                nensemble=args.nensemble,
+                member_chunk=args.member_chunk,
+                case_time=CASE_TIME,
             ),
             model,
             truth,

@@ -23,6 +23,7 @@ import xarray as xr
 
 from earth2studio.models.conformance import check_prognostic_contract
 from earth2studio.models.px import Persistence
+from earth2studio.models.px.chunked import MemberChunked
 from earth2studio.models.px.stochastic_rollout import StochasticRollout
 from earth2studio.utils import coord_array
 from earth2studio.utils.cupy import from_torch
@@ -150,3 +151,28 @@ def test_conformance():
     assert check_prognostic_contract(_model()) == [
         "P21: checkpoint serialization requires component-specific tests"
     ]
+
+
+@pytest.mark.parametrize("chunk_size", [1, 2, 5])
+def test_member_chunked_matches_unchunked(chunk_size):
+    x = _x(nmember=5)
+    plain = _rollout(_Drift(VARIABLES, DOMAIN), x)
+    chunked = _rollout(MemberChunked(_Drift(VARIABLES, DOMAIN), chunk_size), x)
+    for a, b in zip(plain, chunked):
+        assert torch.equal(a, b)
+    # The recipe's stack: SPPT outside, chunked forward passes inside.
+    a, b = _model(), StochasticRollout(MemberChunked(_Drift(VARIABLES, DOMAIN), 2))
+    a.set_rng(3)
+    b.set_rng(3)
+    for p, q in zip(_rollout(a, x), _rollout(b, x)):
+        assert torch.allclose(p, q)
+
+
+def test_member_chunked_conformance():
+    model = MemberChunked(_Drift(VARIABLES, DOMAIN), 2)
+    assert check_prognostic_contract(model) == [
+        "P14: model does not declare itself stochastic",
+        "P21: checkpoint serialization requires component-specific tests",
+    ]
+    with pytest.raises(ValueError):
+        MemberChunked(_Drift(VARIABLES, DOMAIN), 0)

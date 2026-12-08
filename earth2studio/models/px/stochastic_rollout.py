@@ -291,12 +291,17 @@ class StochasticRollout(torch.nn.Module, PrognosticMixin):
         x_t, _ = x.e2s.to_torch()
         y_t, _ = y.e2s.to_torch()
         lead = y_t.shape[:-4]
-        r = self._pattern(coeffs).to(y_t.dtype)
-        r = r.reshape(*lead, 1, 1, *y_t.shape[-2:])
-        r = r * self._variable_amp.to(y_t).reshape(-1, 1, 1)
-        out = x_t + (1.0 + r) * (y_t - x_t)
-        mask = self._nonnegative_mask.reshape(-1, 1, 1)
-        out = torch.where(mask & (out < 0), torch.zeros_like(out), out)
+        # [*lead, lead_time=1, H, W]: one pattern per leading index.
+        r = self._pattern(coeffs).to(y_t.dtype).reshape(*lead, 1, *y_t.shape[-2:])
+        # Work variable by variable in place: peak memory is one extra state
+        # (the tendency), never a [*lead, variable, H, W] multiplier.
+        out = y_t - x_t
+        for v, amp in enumerate(self._variable_amp.tolist()):
+            if amp != 0.0:
+                out[..., v, :, :].mul_(1.0 + amp * r)
+        out.add_(x_t)
+        for v in torch.nonzero(self._nonnegative_mask).flatten().tolist():
+            out[..., v, :, :].clamp_(min=0.0)
         return from_torch(out, y, name=y.name)
 
     # -- rollout -------------------------------------------------------------
