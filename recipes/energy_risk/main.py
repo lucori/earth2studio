@@ -130,6 +130,21 @@ class Scorers:
             s.finish_item(item)
 
 
+def gpu_memory() -> dict[str, int]:
+    """GPU memory used by the run, whichever allocator torch is using.
+
+    earth2studio switches torch to the RMM allocator when RAPIDS is installed,
+    and RMM does not report torch's peak statistics. ``cudaMemGetInfo`` works
+    with any allocator; RMM's pool keeps its high-water mark reserved, so device
+    usage at the end of the run approximates the peak.
+    """
+    try:
+        return {"peak_gpu_bytes": int(torch.cuda.max_memory_allocated())}
+    except RuntimeError:
+        free, total = torch.cuda.mem_get_info()
+        return {"gpu_bytes_in_use_at_end": int(total - free)}
+
+
 def build_truth_cache(times: list[str], nsteps: int, path: Path) -> DataArrayFile:
     """Fetch ARCO ERA5 over the region for every valid time once, as NetCDF."""
     valid = sorted(
@@ -190,7 +205,7 @@ def run(cfg: Config, model: FCN, truth: DataArrayFile, out: Path) -> xr.Dataset:
         wall_seconds=walltime.time() - start,
     )
     if torch.cuda.is_available():
-        ds.attrs["peak_gpu_bytes"] = torch.cuda.max_memory_allocated()
+        ds.attrs.update(gpu_memory())
     out.mkdir(parents=True, exist_ok=True)
     ds.to_netcdf(out / f"{cfg.name}.nc")
     if recorder is not None:
