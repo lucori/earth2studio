@@ -60,8 +60,9 @@ EVAL_TIMES = [
     "2020-03-07T00",
 ]
 CASE_TIME = "2020-02-06T00"
-IC_AMPS = (0.05, 0.1, 0.2)
-SPPT_AMPS = (0.5, 1.0, 2.0)
+# Ascending grids, searched until the tuning score worsens (see `sweep`).
+IC_AMPS = (0.05, 0.1, 0.2, 0.4, 0.8)
+SPPT_AMPS = (0.1, 0.25, 0.5, 1.0, 2.0)
 TRUTH_VARIABLES = ["z500", "t2m", "u100m", "v100m"]
 NONNEGATIVE = ("tcwv", "r500", "r850")
 SEED = 2020
@@ -218,13 +219,39 @@ def run(cfg: Config, model: FCN, truth: DataArrayFile, out: Path) -> xr.Dataset:
     return ds
 
 
-def tuning_score(paths: list[Path]) -> dict[str, float]:
-    """Mean CRPS over leads, variables and dates, relative across configurations."""
-    crps = {
-        p.stem: xr.open_dataset(p)["crps"].mean(["time", "lead_time"]) for p in paths
-    }
-    ref = sum(crps.values()) / len(crps)
-    return {k: float((v / ref).mean()) for k, v in crps.items()}
+def tuning_score(path: Path, reference: Path) -> float:
+    """CRPS averaged over dates and leads, relative to ``reference``, mean over variables.
+
+    A fixed reference keeps scores comparable across sweeps and stops a diverging
+    configuration from rescaling the others.
+    """
+    crps = xr.open_dataset(path)["crps"].mean(["time", "lead_time"])
+    ref = xr.open_dataset(reference)["crps"].mean(["time", "lead_time"])
+    return float((crps / ref).mean())
+
+
+def sweep(
+    configs: list[Config], model: FCN, truth: DataArrayFile, out: Path, reference: Path
+) -> tuple[int, dict[str, float]]:
+    """Run ascending amplitudes until the score worsens; return the best index.
+
+    Assumes the score is unimodal in the amplitude, which saves the runs past the
+    optimum (large SPPT amplitudes make FCN diverge).
+    """
+    scores: dict[str, float] = {}
+    best = 0
+    for i, cfg in enumerate(configs):
+        path = out / f"{cfg.name}.nc"
+        if path.exists():
+            logger.info(f"{cfg.name}: reusing {path}")
+        else:
+            run(cfg, model, truth, out)
+        scores[cfg.name] = tuning_score(path, reference)
+        if scores[cfg.name] < scores[configs[best].name]:
+            best = i
+        elif i > best:
+            break
+    return best, scores
 
 
 def main() -> None:
@@ -252,34 +279,27 @@ def main() -> None:
 
     if args.mode == "tune":
         truth = build_truth_cache(TUNING_TIMES, 20, args.out / "truth_tune.nc")
-        paths = []
-        for a in IC_AMPS:
-            cfg_a = Config(
-                f"tune_A_ic{a}",
-                a,
+
+        def tune_config(name: str, ic_amp: float, sppt_amp: float = 0.0) -> Config:
+            return Config(
+                name,
+                ic_amp,
+                sppt_amp,
                 times=TUNING_TIMES,
                 nensemble=args.nensemble,
                 member_chunk=args.member_chunk,
             )
-            run(cfg_a, model, truth, args.out)
-            paths.append(args.out / f"{cfg_a.name}.nc")
-        scores = tuning_score(paths)
-        best_a = IC_AMPS[int(np.argmin([scores[p.stem] for p in paths]))]
+
+        reference = args.out / f"tune_A_ic{IC_AMPS[0]}.nc"
+        configs_a = [tune_config(f"tune_A_ic{a}", a) for a in IC_AMPS]
+        i, scores = sweep(configs_a, model, truth, args.out, reference)
+        best_a = IC_AMPS[i]
         logger.info(f"Arm A relative CRPS {scores}; best ic_amp={best_a}")
-        paths = []
-        for s in SPPT_AMPS:
-            cfg_b = Config(
-                f"tune_B_ic{best_a}_sppt{s}",
-                best_a,
-                s,
-                times=TUNING_TIMES,
-                nensemble=args.nensemble,
-                member_chunk=args.member_chunk,
-            )
-            run(cfg_b, model, truth, args.out)
-            paths.append(args.out / f"{cfg_b.name}.nc")
-        scores = tuning_score(paths)
-        best_s = SPPT_AMPS[int(np.argmin([scores[p.stem] for p in paths]))]
+        configs_b = [
+            tune_config(f"tune_B_ic{best_a}_sppt{s}", best_a, s) for s in SPPT_AMPS
+        ]
+        i, scores = sweep(configs_b, model, truth, args.out, reference)
+        best_s = SPPT_AMPS[i]
         logger.info(f"Arm B relative CRPS {scores}; best sppt_amp={best_s}")
         (args.out / "best.json").write_text(
             json.dumps({"ic_amp": best_a, "sppt_amp": best_s})
