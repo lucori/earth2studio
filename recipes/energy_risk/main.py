@@ -20,10 +20,10 @@ Usage::
 
     python main.py smoke                 # 2 members, 2 steps, 1 date (CPU check)
     python main.py tune                  # amplitude sweeps on the tuning dates
-    python main.py evaluate              # both arms with the tuned amplitudes
+    python main.py evaluate              # arms A and B at the scan-selected amplitudes
 
 Every run writes ``outputs/<name>.nc`` (scores from EnergyRiskScorer). The
-evaluation also writes ``outputs/case_<arm>.nc``: regional ws100m of the first
+evaluation also writes ``outputs/case_<run name>.nc``: regional ws100m of the first
 members and of ERA5 for the case-study date, used for the GIF and plume.
 """
 
@@ -60,6 +60,11 @@ EVAL_TIMES = [
     "2020-03-07T00",
 ]
 CASE_TIME = "2020-02-06T00"
+# Evaluation arms, chosen by the joint scan (`explore`): Gaussian-only at its
+# best a, and SPPT at its best (a, alpha).
+EVAL_IC_AMP_A = 0.4
+EVAL_IC_AMP_B = 0.1
+EVAL_SPPT_AMP = 0.5
 # Ascending grids, searched until the tuning score worsens (see `sweep`).
 IC_AMPS = (0.05, 0.1, 0.2, 0.4, 0.8)
 SPPT_AMPS = (0.1, 0.25, 0.5, 1.0, 2.0)
@@ -308,6 +313,9 @@ def main() -> None:
     )
     parser.add_argument("--ic-amp", type=float, default=None)
     parser.add_argument("--sppt-amp", type=float, default=None)
+    parser.add_argument("--arms", nargs="+", choices=["A", "B"], default=["A", "B"])
+    parser.add_argument("--ic-amp-a", type=float, default=EVAL_IC_AMP_A)
+    parser.add_argument("--ic-amp-b", type=float, default=EVAL_IC_AMP_B)
     parser.add_argument("--nensemble", type=int, default=16)
     parser.add_argument("--member-chunk", type=int, default=4)
     parser.add_argument("--out", type=Path, default=Path("outputs"))
@@ -470,20 +478,18 @@ def main() -> None:
         )
         return
 
-    best = args.out / "best.json"
-    if args.ic_amp is None or args.sppt_amp is None:
-        if not best.exists():
-            raise SystemExit("Run `tune` first or pass --ic-amp and --sppt-amp")
-        chosen = json.loads(best.read_text())
-        args.ic_amp = chosen["ic_amp"] if args.ic_amp is None else args.ic_amp
-        args.sppt_amp = chosen["sppt_amp"] if args.sppt_amp is None else args.sppt_amp
-
+    # Arms from the joint (a, alpha) scan: each at its own best IC amplitude.
+    arms = {
+        "A": (args.ic_amp_a, 0.0),
+        "B": (args.ic_amp_b, EVAL_SPPT_AMP if args.sppt_amp is None else args.sppt_amp),
+    }
     truth = build_truth_cache(EVAL_TIMES, 20, args.out / "truth_eval.nc")
-    for name, sppt in (("A", 0.0), ("B", args.sppt_amp)):
+    for arm in args.arms:
+        ic, sppt = arms[arm]
         run(
             Config(
-                name,
-                args.ic_amp,
+                f"{arm}_ic{ic}_sppt{sppt}_m{args.nensemble}",
+                ic,
                 sppt,
                 nensemble=args.nensemble,
                 member_chunk=args.member_chunk,

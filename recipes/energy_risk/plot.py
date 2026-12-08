@@ -457,8 +457,8 @@ def main() -> None:
     """Render every figure, the GIF and the summary tables."""
     p = argparse.ArgumentParser()
     p.add_argument("--outputs", type=Path, default=Path("outputs"))
-    p.add_argument("--a", default="A")
-    p.add_argument("--b", default="B")
+    p.add_argument("--a", default="A_ic0.4_sppt0.0_m16", help="arm A run name")
+    p.add_argument("--b", default="B_ic0.1_sppt0.5_m16", help="arm B run name")
     p.add_argument("--truth", type=Path, default=Path("outputs/truth_eval.nc"))
     p.add_argument("--case-time", default="2020-02-06T00")
     p.add_argument("--figures", type=Path, default=Path("figures"))
@@ -480,11 +480,11 @@ def main() -> None:
         "A": xr.open_dataset(args.outputs / f"{args.a}.nc"),
         "B": xr.open_dataset(args.outputs / f"{args.b}.nc"),
     }
-    ds = runs["A"]
+    ds, b = runs["A"], runs["B"]
     setup = (
         f"FCN, {ds.attrs['nensemble']} members, {ds.sizes['time']} initial times, "
-        f"region 45–58°N, 5°W–15°E, ERA5 truth; IC amplitude {ds.attrs['ic_amp']} σ, "
-        f"SPPT amp {runs['B'].attrs['sppt_amp']}."
+        f"region 45–58°N, 5°W–15°E, ERA5 truth; A: IC {ds.attrs['ic_amp']} σ; "
+        f"B: IC {b.attrs['ic_amp']} σ + SPPT α = {b.attrs['sppt_amp']}."
     )
     fig_crps(
         runs,
