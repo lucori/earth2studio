@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spread-Calibrated Ensemble &amp; Energy-Risk Pipeline in earth2studio</title>
+  <style>
+    :root {
+      --paper: #FAFAFA;
+      --surface: #FFFFFF;
+      --navy: #14284B;
+      --navy-soft: #2B4570;
+      --accent: #B83A2D;
+      --teal: #0072B2;
+      --green: #009E73;
+      --ink: #1E242B;
+      --muted: #5A6472;
+      --border: #D9DFE7;
+      --code-bg: #F2F4F8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: #E8ECF2;
+      color: var(--ink);
+      line-height: 1.48;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .deck-shell {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 18px 16px 68px;
+    }
+
+    .slide {
+      display: none;
+      width: 100%;
+      max-width: 1120px;
+      min-height: 630px;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-top: 6px solid var(--navy);
+      border-radius: 4px;
+      box-shadow: 0 12px 32px rgba(20, 40, 75, 0.12);
+      padding: 36px 46px 32px;
+      position: relative;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .slide.active { display: flex; }
+
+    .slide.title-slide {
+      background: linear-gradient(155deg, #14284B 0%, #1D3A68 72%, #24477C 100%);
+      color: #FFFFFF;
+      border-top: 6px solid var(--accent);
+      justify-content: center;
+      padding: 56px 60px;
+    }
+
+    .slide-header {
+      border-bottom: 1.5px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .slide-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+
+    h1, h2, h3 {
+      font-family: Georgia, "Times New Roman", Cambria, serif;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .title-slide h1 {
+      font-size: 36px;
+      line-height: 1.18;
+      margin-bottom: 16px;
+      color: #FFFFFF;
+    }
+
+    .title-slide .subtitle {
+      font-size: 17px;
+      color: #DCE6F5;
+      max-width: 820px;
+      margin-bottom: 30px;
+      line-height: 1.5;
+    }
+
+    .title-meta {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.22);
+      padding-top: 20px;
+      font-size: 13px;
+      color: #C7D7EE;
+    }
+
+    .title-meta strong { display: block; color: #FFFFFF; font-size: 14px; margin-bottom: 2px; }
+
+    .slide-header h2 {
+      font-size: 24px;
+      color: var(--navy);
+      line-height: 1.2;
+    }
+
+    .slide-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .grid-12 { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 20px; align-items: start; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 15px 18px;
+    }
+
+    .card.accent-left { border-left: 4px solid var(--navy); }
+    .card.warn-left { border-left: 4px solid var(--accent); }
+    .card.ok-left { border-left: 4px solid var(--green); }
+
+    .card h3 {
+      font-size: 15px;
+      color: var(--navy);
+      margin-bottom: 8px;
+    }
+
+    ul { padding-left: 18px; font-size: 14px; }
+    li { margin-bottom: 7px; }
+    li strong { color: var(--navy); }
+
+    .eq-box {
+      background: var(--code-bg);
+      border-left: 3px solid var(--navy-soft);
+      padding: 10px 14px;
+      font-family: "Cambria Math", Georgia, serif;
+      font-size: 14.5px;
+      color: #111827;
+      border-radius: 2px;
+      overflow-x: auto;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      background: var(--code-bg);
+      padding: 1px 5px;
+      border-radius: 3px;
+      color: var(--navy);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.8px;
+      background: var(--surface);
+    }
+
+    th {
+      background: var(--navy);
+      color: #FFFFFF;
+      text-align: left;
+      padding: 7px 9px;
+      font-weight: 600;
+      border-bottom: 2px solid var(--navy);
+    }
+
+    td {
+      padding: 6.5px 9px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    tr:nth-child(even) td { background: #F7F9FC; }
+    tr.highlight td { background: #EBF5FB; font-weight: 600; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .best { color: var(--teal); font-weight: 700; }
+    .bad { color: var(--accent); font-weight: 600; }
+
+    .fig-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 10px;
+      text-align: center;
+    }
+
+    .fig-wrap img {
+      max-width: 100%;
+      max-height: 335px;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+    }
+
+    .fig-caption {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 6px;
+      text-align: left;
+    }
+
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--teal);
+      padding: 11px 13px;
+      border-radius: 3px;
+    }
+
+    .kpi .val {
+      font-family: Georgia, serif;
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--navy);
+      line-height: 1.1;
+    }
+
+    .kpi .lbl {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .slide-footer {
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+      margin-top: 14px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .nav-bar {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(20, 40, 75, 0.94);
+      color: #FFFFFF;
+      padding: 7px 14px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+      font-size: 13px;
+      z-index: 50;
+    }
+
+    .nav-bar button {
+      background: rgba(255, 255, 255, 0.14);
+      color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 4px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .nav-bar button:hover { background: rgba(255, 255, 255, 0.28); }
+    .nav-bar button:disabled { opacity: 0.4; cursor: default; }
+
+    .progress-track {
+      width: 140px;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: #56B4E9;
+      transition: width 0.2s ease;
+    }
+
+    .arch-svg { width: 100%; height: auto; display: block; }
+
+    @media (max-width: 820px) {
+      .slide { padding: 22px 20px; min-height: auto; }
+      .grid-2, .grid-3, .grid-12, .kpi-row, .title-meta { grid-template-columns: 1fr; }
+      .title-slide h1 { font-size: 26px; }
+    }
+
+    @media print {
+      body { background: #FFFFFF; }
+      .deck-shell { padding: 0; display: block; }
+      .nav-bar { display: none !important; }
+      .slide {
+        display: flex !important;
+        box-shadow: none;
+        border: 1px solid #CCC;
+        page-break-after: always;
+        min-height: 680px;
+        max-width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="deck-shell">
+
+    <!-- SLIDE 1: TITLE -->
+    <section class="slide title-slide active">
+      <div>
+        <div class="slide-kicker" style="color:#8ECAE6;">EPT-2 Probabilistic Forecasting &amp; Energy-Risk Architecture</div>
+        <h1>Spread-Calibrated Ensemble &amp; Streaming Energy-Risk Inference in <code>earth2studio</code></h1>
+        <p class="subtitle">
+          Addressing autoregressive blur, ensemble under-dispersion, GPU/host memory walls, and variable-step rollouts through primitive-reusing extensions verified over Switzerland against ARCO-ERA5.
+        </p>
+        <div class="title-meta">
+          <div><strong>Codebase Branch</strong><code>feat/spread-calibrated-energy-risk</code><br/>NVIDIA <code>earth2studio</code> v1.1.0a0</div>
+          <div><strong>Verification Domain</strong>Switzerland (45.75–47.75°N, 5.75–10.50°E)<br/>Google Cloud ARCO-ERA5 Truth</div>
+          <div><strong>Verification Status</strong>14/14 <code>pytest</code> passing<br/>Local Benchmark + MPS / Colab T4 Kit</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: PROBLEM STATEMENT -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="slide-kicker">1. Motivation &amp; Problem Statement</div>
+          <h2>Why Standard ML Ensembles Break Energy-Trading Risk Desks</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <div class="card accent-left">
+          <h3>Operational Reality (EPT-2 Wind &amp; Temperature Risk)</h3>
+          <p style="font-size:14px;">
+            Cubic wind-power sensitivity (<i>P</i> &prop; <i>w</i>&sup3;) turns a 6 h drop from 11 to 6 m s<sup>&minus;1</sup> into an ~85% generation collapse. Trading desks require calibrated tail probabilities (ramps, storm cut-outs, frost) — not blurred conditional-expectation trajectories.
+          </p>
+        </div>
+        <div class="grid-3">
+          <div class="card warn-left">
+            <h3>1. Under-Dispersion &amp; Blur</h3>
+            <ul>
+              <li><code>run.ensemble</code> perturbs <i>t</i><sub>0</sub> only; MSE-trained models damp fine wavenumbers.</li>
+              <li>Scalar <code>Gaussian</code> ignores physical scale gaps (m s<sup>&minus;1</sup> vs. 10<sup>5</sup> Pa) and triggers false step-1 ramps.</li>
+              <li>Spread–Skill Ratio collapses (SSR &ll; 1) over days 2–4.</li>
+            </ul>
+          </div>
+          <div class="card warn-left">
+            <h3>2. Memory &amp; I/O Wall</h3>
+            <ul>
+              <li>Materializing <code>[M, T, L, V, H, W]</code> before diagnostics scales as <i>O</i>(<i>M</i> &middot; <i>L</i>).</li>
+              <li>At <i>M</i>=50, 0.08° global, 73 vars: <strong>148 GB/step</strong> and <strong>6.06 TB</strong> per 10-day forecast.</li>
+              <li>OOMs H100 VRAM &amp; saturates storage bandwidth.</li>
+            </ul>
+          </div>
+          <div class="card warn-left">
+            <h3>3. Fixed-&Delta;<i>t</i> Rigidity</h3>
+            <ul>
+              <li><code>PrognosticRunner</code> enforces a single scalar step interval.</li>
+              <li>Power markets need 1 h day-ahead &rarr; 6 h balance-of-week &rarr; 24 h medium-range.</li>
+              <li>Fine-step-only rollouts compound autoregressive blur.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>Spread-Calibrated Ensemble &amp; Energy-Risk Pipeline</span><span>Slide 2 / 11</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: SYSTEM ARCHITECTURE -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="slide-kicker">2. System Design</div>
+          <h2>Four-Module <code>earth2studio</code> Extension (Zero Reinvented Math)</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <div class="card" style="padding:12px 14px;">
+          <svg class="arch-svg" viewBox="0 0 980 155" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#14284B"/>
+              </marker>
+            </defs>
+            <rect x="8" y="25" width="155" height="82" rx="6" fill="#EBF3FA" stroke="#14284B" stroke-width="1.6"/>
+            <text x="85" y="54" text-anchor="middle" font-size="13" font-weight="700" fill="#14284B">ARCO-ERA5 IC</text>
+            <text x="85" y="74" text-anchor="middle" font-size="11" fill="#4A5568">+ DerivedRH (FCN)</text>
+            <text x="85" y="92" text-anchor="middle" font-size="10.5" fill="#0072B2">Reused Primitive</text>
+
+            <line x1="163" y1="66" x2="198" y2="66" stroke="#14284B" stroke-width="1.8" marker-end="url(#arr)"/>
+
+            <rect x="200" y="20" width="185" height="92" rx="6" fill="#FFFFFF" stroke="#0072B2" stroke-width="2"/>
+            <text x="292" y="45" text-anchor="middle" font-size="12.5" font-weight="700" fill="#14284B">MultiScaleVariable</text>
+            <text x="292" y="63" text-anchor="middle" font-size="11" fill="#1E242B">+ BredVector (IC)</text>
+            <text x="292" y="81" text-anchor="middle" font-size="10.5" fill="#5A6472">Brown bands + FCN.scale</text>
+            <text x="292" y="97" text-anchor="middle" font-size="10.5" fill="#009E73">Antithetic ±dx, non-neg</text>
+
+            <line x1="385" y1="66" x2="420" y2="66" stroke="#14284B" stroke-width="1.8" marker-end="url(#arr)"/>
+
+            <rect x="422" y="20" width="195" height="92" rx="6" fill="#FFFFFF" stroke="#0072B2" stroke-width="2"/>
+            <text x="519" y="45" text-anchor="middle" font-size="12.5" font-weight="700" fill="#14284B">StochasticRolloutWrapper</text>
+            <text x="519" y="63" text-anchor="middle" font-size="11" fill="#1E242B">OU AR(1) SPPT + Backscatter</text>
+            <text x="519" y="81" text-anchor="middle" font-size="10.5" fill="#5A6472">+ VariableStepPrognostic</text>
+            <text x="519" y="97" text-anchor="middle" font-size="10.5" fill="#009E73">Any-Δt DP + PrognosticMixin</text>
+
+            <line x1="617" y1="66" x2="652" y2="66" stroke="#14284B" stroke-width="1.8" marker-end="url(#arr)"/>
+
+            <rect x="654" y="20" width="145" height="92" rx="6" fill="#FFFFFF" stroke="#009E73" stroke-width="2"/>
+            <text x="726" y="45" text-anchor="middle" font-size="12.5" font-weight="700" fill="#14284B">DerivedWindPower</text>
+            <text x="726" y="63" text-anchor="middle" font-size="11" fill="#1E242B">ws100m, wp100m, hdd</text>
+            <text x="726" y="81" text-anchor="middle" font-size="10.5" fill="#5A6472">GPU/ROI crop first</text>
+            <text x="726" y="97" text-anchor="middle" font-size="10.5" fill="#0072B2">Reuses DerivedWS</text>
+
+            <line x1="799" y1="66" x2="826" y2="66" stroke="#14284B" stroke-width="1.8" marker-end="url(#arr)"/>
+
+            <rect x="828" y="20" width="144" height="92" rx="6" fill="#FEF4F3" stroke="#B83A2D" stroke-width="2"/>
+            <text x="900" y="44" text-anchor="middle" font-size="12" font-weight="700" fill="#14284B">StreamingRisk</text>
+            <text x="900" y="61" text-anchor="middle" font-size="10.8" fill="#1E242B">Fair CRPS, SSR, LSD</text>
+            <text x="900" y="77" text-anchor="middle" font-size="10.8" fill="#1E242B">6h Ramp Brier</text>
+            <text x="900" y="96" text-anchor="middle" font-size="10.5" font-weight="700" fill="#B83A2D">O(1) Lead Memory</text>
+
+            <text x="490" y="140" text-anchor="middle" font-size="11.5" fill="#5A6472">All modules conform natively to Perturbation, PrognosticModel, _DerivedDiagnostic, statistics, and Pipeline Scorer protocols.</text>
+          </svg>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>New File</th>
+              <th>Primary Classes</th>
+              <th>Reused <code>earth2studio</code> Primitives</th>
+              <th>Design Role</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>perturbation/multiscale.py</code></td>
+              <td><code>MultiScaleVariablePerturbation</code></td>
+              <td><code>Brown</code>, <code>from_torch</code>, <code>BredVector</code></td>
+              <td>Multi-band spectral, variable-scaled, antithetic IC noise</td>
+            </tr>
+            <tr>
+              <td><code>models/px/stochastic.py</code></td>
+              <td><code>StochasticRolloutWrapper</code>, <code>VariableStepPrognostic</code></td>
+              <td><code>PrognosticMixin</code>, <code>fork_rng</code></td>
+              <td>Continuous-time OU SPPT + high-<i>k</i> backscatter; any-&Delta;<i>t</i> DP</td>
+            </tr>
+            <tr>
+              <td><code>models/dx/energy.py</code></td>
+              <td><code>DerivedWindPower</code></td>
+              <td><code>_DerivedDiagnostic</code>, <code>DerivedWS</code></td>
+              <td>On-the-fly IEC cubic wind power + HDD proxy</td>
+            </tr>
+            <tr>
+              <td><code>statistics/energy_risk.py</code></td>
+              <td><code>StreamingEnergyRiskEvaluator</code>, <code>EnergyRiskScorer</code></td>
+              <td><code>crps(fair=True)</code>, <code>skill_spread</code>, <code>brier_score</code>, <code>log_spectral_distance</code>, <code>lat_weight</code></td>
+              <td><i>O</i>(1)-lead streaming skill, blur, &amp; 1-frame ramp exceedance</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="slide-footer">
+        <span>Spread-Calibrated Ensemble &amp; Energy-Risk Pipeline</span><span>Slide 3 / 11</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: ANTI-BLUR & STOCHASTIC ROLLOUT -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="slide-kicker">3. Dispersion &amp; Anti-Blur Formulation</div>
+          <h2>Two-Stage Spread Calibration: Bred Vectors + Continuous-Time SPPT</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <div class="grid-2">
+          <div class="card accent-left">
+            <h3>Stage A — Multi-Scale Variable-Aware IC + Breeding</h3>
+            <ul>
+              <li>Composes <code>Brown</code> across synoptic (<i>r</i>=2.5, <i>w</i>=0.75) and mesoscale (<i>r</i>=1.0, <i>w</i>=0.25) bands with L2-normalized unit variance.</li>
+              <li>Scales per variable by climatological &sigma;<sub><i>v</i></sub> (reusing <code>FCN.scale</code> directly) &mdash; eliminates unit mismatch.</li>
+              <li>Antithetic pairing (&plusmn;&delta;<b>x</b>) preserves unbiased ensemble mean at <i>t</i><sub>0</sub>; clamps moisture/speed &ge; 0.</li>
+              <li>Seeds <code>BredVector</code> (<i>K</i><sub>BV</sub>=3) to project noise onto locally growing baroclinic instabilities.</li>
+            </ul>
+          </div>
+          <div class="card ok-left">
+            <h3>Stage B — Multi-Step OU SPPT + High-<i>k</i> Backscatter</h3>
+            <div class="eq-box" style="margin-bottom:10px;">
+              &phi;(&Delta;<i>t</i>) = exp(&minus;&Delta;<i>t</i> / &tau;<sub>corr</sub>), &nbsp;&nbsp; &tau;<sub>corr</sub> = 12 h<br/>
+              &epsilon;<sub><i>k</i></sub> = &phi;(&Delta;<i>t</i>)&epsilon;<sub><i>k</i>&minus;1</sub> + &radic;(1 &minus; &phi;&sup2;)&thinsp;&eta;<sub><i>k</i></sub>
+            </div>
+            <div class="eq-box" style="margin-bottom:10px;">
+              <b>x</b><sub><i>k</i></sub> = <b>x</b><sub><i>k</i>&minus;1</sub> + (1 + clip(&sigma;<sub>sppt</sub>&epsilon;<sub><i>k</i></sub>, &plusmn;0.5))(<b>y&#770;</b><sub><i>k</i></sub> &minus; <b>x</b><sub><i>k</i>&minus;1</sub>)<br/>
+              &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;+ &radic;(&Delta;<i>t</i>/6h)&thinsp;&sigma;<sub><i>v</i></sub>(&sigma;<sub>add</sub>&epsilon;<sub><i>k</i></sub> + &sigma;<sub>bs</sub>&thinsp;<i>H</i><sub><i>k<sub>c</sub></i></sub>(&eta;<sub><i>k</i></sub>))
+            </div>
+            <ul>
+              <li><strong>Flow-dependent SPPT:</strong> perturbs active synoptic fronts without adding noise to calm states.</li>
+              <li><strong>Radial high-<i>k</i> backscatter <i>H</i><sub><i>k<sub>c</sub></i></sub>:</strong> smooth cosine&sup2; high-pass (&gt;0.35 <i>k</i><sub>max</sub>) restores fine-scale wind energy lost to MSE blur.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>Spread-Calibrated Ensemble &amp; Energy-Risk Pipeline</span><span>Slide 4 / 11</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: STREAMING ENERGY DIAGNOSTICS -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="slide-kicker">4. Streaming Energy Risk &amp; Verification</div>
+          <h2><i>O</i>(1)-Lead-Memory Diagnostics Reusing <code>earth2studio.statistics</code></h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <div class="grid-2">
+          <div class="card accent-left">
+            <h3>On-the-Fly Energy Diagnostics (<code>DerivedWindPower</code>)</h3>
+            <ul>
+              <li>Delegates vector speed <i>w</i><sub>100</sub> = &radic;(<i>u</i>&sup2;+<i>v</i>&sup2;) directly to <code>DerivedWS</code>.</li>
+              <li>Maps <i>w</i><sub>100</sub> &rarr; IEC Class-II/III normalized capacity factor <code>wp100m</code> &isin; [0, 1]: cut-in 3 m s<sup>&minus;1</sup>, cubic ramp to rated 12 m s<sup>&minus;1</sup>, smooth aggregated-fleet cutout over [23, 25] m s<sup>&minus;1</sup>.</li>
+              <li>Computes Heating Degree Days proxy <code>hdd = max(0, 291.15 &minus; t2m)</code> for winter demand hedging.</li>
+            </ul>
+          </div>
+          <div class="card ok-left">
+            <h3>Streaming Accumulators (<code>StreamingEnergyRiskEvaluator</code>)</h3>
+            <ul>
+              <li><strong>Fair CRPS:</strong> <code>crps(fair=True)</code> via <code>physicsnemo.metrics.general.crps.kcrps</code> + running <code>mean(["time"], batch_update=True)</code>.</li>
+              <li><strong>Fortin Spread–Skill Ratio:</strong> <code>skill_spread</code> running MSE &amp; ensemble variance with finite-<i>M</i> factor &radic;((<i>M</i>+1)/<i>M</i>).</li>
+              <li><strong>Streaming 6 h Ramp Tail Risk:</strong> caches <em>only 1 previous frame</em> <i>P</i><sub><i>k</i>&minus;1</sub> to score |&Delta;<i>P</i>| &ge; &rho; and down-ramp &Delta;<i>P</i> &le; &minus;&rho; via <code>brier_score</code>.</li>
+              <li><strong>Verified Exact:</strong> <code>atol=1e-5</code> vs. full-batch primitives; constant <strong>181 KB</strong> ramp cache for Switzerland (<i>M</i>=20).</li>
+            </ul>
+          </div>
+        </div>
+        <div class="card" style="background:#F3F7FB;">
+          <strong>Pipeline Integration:</strong> <code>EnergyRiskScorer</code> implements <code>earth2studio.run.Scorer</code> (<code>begin_item</code> / <code>update</code> / <code>finish_item</code>), allowing <code>earth2studio.run.Pipeline</code> to score distributed rollouts online without writing multi-terabyte raw arrays to disk.
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>Spread-Calibrated Ensemble &amp; Energy-Risk Pipeline</span><span>Slide 5 / 11</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: ANY-DT ROLLOUTS -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="slide-kicker">5. Variable Step-Size Architecture</div>
+          <h2>Any-&Delta;<i>t</i> Rollouts via Multi-Cadence DP &amp; Continuous Correlation</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <div class="grid-2">
+          <div class="card accent-left">
+            <h3>Minimum-Step Dynamic Programming</h3>
+            <ul>
+              <li><code>plan_min_step_decomposition</code> solves exact coin-change DP over a model bank (e.g., {24 h, 6 h} as in Pangu-Weather): e.g., 54 h &rarr; <code>[24, 24, 6]</code> (3 steps instead of 9).</li>
+              <li>Slashes compounding autoregressive blur &amp; latency over medium-range horizons.</li>
+              <li><code>VariableStepPrognostic.rollout_schedule()</code> emits arbitrary non-uniform power-market schedules (1 h day-ahead &rarr; 6 h days 2–3 &rarr; 24 h week-ahead).</li>
+            </ul>
+          </div>
+          <div class="card ok-left">
+            <h3>Temporal Interpolation &amp; &Delta;<i>t</i>-Consistent Noise</h3>
+            <ul>
+              <li>Supports <strong>linear</strong>, <i>C</i><sup>1</sup> <strong>Catmull–Rom cubic Hermite</strong>, or pluggable neural interpolators (compatible with <code>InterpModAFNO</code> / <code>InterpCRPSDiT</code>).</li>
+              <li>Only minimal anchor knots are stepped; fractional leads are interpolated on-the-fly in <i>O</i>(1) memory.</li>
+              <li>Inside <code>StochasticRolloutWrapper</code>, &phi;(&Delta;<i>t</i>) = exp(&minus;&Delta;<i>t</i>/&tau;<sub>corr</sub>) and Wiener scaling &radic;(&Delta;<i>t</i>/6h) automatically adapt to each transition's exact &Delta;<i>t</i>.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="card" style="padding:12px 16px;">
+          <strong>Verified by <code>pytest</code> (<code>test_stochastic.py</code>):</strong> Exact DP optimality across {24 h, 6 h, 3 h, 1 h} cadences and exact linear/Hermite trajectory recovery across non-uniform schedule <code>[0, 3, 6, 12, 24, 30, 54] h</code>.
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>Spread-Calibrated Ensemble &amp; Energy-Risk Pipeline</span><span>Slide 6 / 11</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: COUPLED CALIBRATION -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="slide-kicker">6. Calibration Methodology &amp; Findings</div>
+          <h2>Coupled IC–Rollout Trade-Off &amp; Range-Finding Diagnostics</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <div class="fig-wrap">
+          <img src="./figures/fig2_calibration_landscape.png" alt="Calibration landscape and coupled IC-rollout trade-off" />
+          <div class="fig-caption">
+            <strong>Figure 2:</strong> Disjoint Oct 2023 calibration (72 h, <i>M</i>=8, Switzerland ARCO-ERA5). (a) Range-finder sweeps flag M1 under-dispersed even at &sigma;<sub>0</sub>=6.0 while M3 &amp; M4 reach SSR &approx; 1. (b) Coupled 3&times;3 M4 grid confirms variance double-counting at high &alpha;<sub>IC</sub> + high rollout.
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card accent-left" style="padding:11px 15px;">
+            <p style="font-size:13.2px;"><strong>Why Pure Nested Calibration Fails:</strong> Total variance &sigma;&sup2;(&tau;) &approx; <i>G</i>(&tau;)&sup2;&sigma;<sub>IC</sub>&sup2; + &int;<i>G</i>&sup2;&sigma;<sub>step</sub>&sup2;<i>ds</i>. Freezing M3's inflated &sigma;<sub>BV</sub><sup>&starf;</sup> with strong rollout noise triggers our 5% RMSE stability guard (<code>Unstable</code> corner, SSR=1.14).</p>
+          </div>
+          <div class="card ok-left" style="padding:11px 15px;">
+            <p style="font-size:13.2px;"><strong>Horizon Sensitivity Insight:</strong> Extending calibration from 48 h &rarr; 72 h automatically activated radial backscatter (&sigma;<sub>bs</sub>=0.14, <i>J</i>=0.689 vs. 0.692), proving calibration horizon must match target trading lead times.</p>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>Spread-Calibrated Ensemble &amp; Energy-Risk Pipeline</span><span>Slide 7 / 11</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: ABLATION RESULTS (LEAD CURVES) -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="slide-kicker">7. Experimental Results — Switzerland (ARCO-ERA5)</div>
+          <h2>Multi-Day Skill, Dispersion &amp; Spectral Blur (<i>M</i>=20, 6 Winter Dates, 96 h)</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <div class="kpi-row">
+          <div class="kpi"><div class="val">&minus;32.1%</div><div class="lbl">100 m Wind Fair CRPS vs. Det</div></div>
+          <div class="kpi"><div class="val">&minus;52.2%</div><div class="lbl">96 h Spectral Blur (LSD: 14.3 &rarr; 6.9 dB)</div></div>
+          <div class="kpi"><div class="val">&minus;19.8%</div><div class="lbl">6 h Wind-Ramp Brier vs. Gaussian IC</div></div>
+          <div class="kpi"><div class="val">181 KB</div><div class="lbl">Constant Streaming Ramp Cache (<i>M</i>=20)</div></div>
+        </div>
+        <div class="fig-wrap">
+          <img src="./figures/fig1_ablation_lead_curves.png" alt="Switzerland ablation lead-time curves" />
+          <div class="fig-caption">
+            <strong>Figure 1:</strong> Held-out Nov–Dec 2023 verification (Storms Ciar&aacute;n &amp; Zoltan, 6 dates, <i>M</i>=20, 96 h, Regional Adv-Diff on ARCO-ERA5). M1 spikes 6 h LSD to 16.8 dB then collapses to SSR=0.27; M4 keeps LSD flat through day 4.
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>Spread-Calibrated Ensemble &amp; Energy-Risk Pipeline</span><span>Slide 8 / 11</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 9: ENERGY TAIL RISK & SUMMARY TABLE -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="slide-kicker">8. Energy Tail-Risk Verification</div>
+          <h2>Wind-Power Ramps, Frost Risk &amp; Full Ablation Matrix</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <div class="fig-wrap" style="padding:8px;">
+          <img src="./figures/fig3_energy_tail_risk.png" alt="Energy tail-risk Brier scores and skill gains" style="max-height:255px;" />
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Method (Frozen 72 h Calib)</th>
+              <th class="num">CRPS ws100m &darr;</th>
+              <th class="num">CRPS wp100m &darr;</th>
+              <th class="num">CRPS t2m &darr;</th>
+              <th class="num">SSR<sub>fair</sub> ws &rarr;1</th>
+              <th class="num">6 h Abs Ramp BS &darr;</th>
+              <th class="num">Down-Ramp BS &darr;</th>
+              <th class="num">Frost BS &darr;</th>
+              <th class="num">96 h LSD (dB) &darr;</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Deterministic</td><td class="num">2.443</td><td class="num">0.1224</td><td class="num">4.444</td><td class="num">&mdash;</td><td class="num">0.1163</td><td class="num">0.0616</td><td class="num">0.2894</td><td class="num">14.34</td></tr>
+            <tr><td>M1: Isotropic Gaussian IC</td><td class="num">2.051</td><td class="num">0.1081</td><td class="num">3.587</td><td class="num">0.447</td><td class="num bad">0.1279</td><td class="num bad">0.0705</td><td class="num">0.2404</td><td class="num">12.71</td></tr>
+            <tr><td>M2: Multi-Scale Variable IC</td><td class="num">1.856</td><td class="num">0.1070</td><td class="num">3.488</td><td class="num">0.444</td><td class="num">0.1077</td><td class="num">0.0557</td><td class="num">0.2336</td><td class="num">12.04</td></tr>
+            <tr><td>M3: Bred Vector IC</td><td class="num">1.678</td><td class="num">0.1010</td><td class="num">3.172</td><td class="num">0.643</td><td class="num">0.1076</td><td class="num">0.0553</td><td class="num">0.2142</td><td class="num">11.39</td></tr>
+            <tr class="highlight"><td>M4: BV + Stochastic (Ours)</td><td class="num best">1.658</td><td class="num best">0.0973</td><td class="num best">3.115</td><td class="num best">0.693</td><td class="num best">0.1026</td><td class="num best">0.0534</td><td class="num best">0.2115</td><td class="num best">6.86</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="slide-footer">
+        <span>Spread-Calibrated Ensemble &amp; Energy-Risk Pipeline</span><span>Slide 9 / 11</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 10: SCALING TO M=50 AT 0.08 DEG -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="slide-kicker">9. Systems Scaling Analysis</div>
+          <h2>What Breaks at 50 Members &times; 0.08&deg; Global (2251 &times; 4500, 73 Vars)</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <div class="fig-wrap" style="padding:8px;">
+          <img src="./figures/fig4_scaling_50m_008deg.png" alt="Scaling analysis to 50 members at 0.08 deg" style="max-height:245px;" />
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Failure Point at <i>M</i>=50, 0.08&deg;</th>
+              <th class="num">Raw Scale</th>
+              <th>Concrete Production Mitigation in <code>earth2studio</code></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Single-step all-50 state (FP32)</strong></td><td class="num bad">147.9 GB</td><td>Micro-batch <i>B</i>=2 in BF16 (<strong>2.96 GB</strong>) + <code>torchrun</code> rank-sharded <code>Pipeline</code></td></tr>
+            <tr><td><strong>Naive 10-day rollout storage</strong></td><td class="num bad">6.06 TB</td><td>GPU-side ROI crop + <code>AsyncZarrBackend</code> (Blosc/bitround) + <code>EnergyRiskScorer</code></td></tr>
+            <tr><td><strong>Legendre SHT FLOPs <i>O</i>(<i>N</i><sub>lat</sub>&sup3;)</strong></td><td class="num bad">30.4&times;</td><td>Cached Legendre weights, distributed SHT, &amp; <code>VariableStepPrognostic</code> (24 h + 6 h)</td></tr>
+            <tr><td><strong>Exact Fair CRPS sorting</strong></td><td class="num bad">29.5&times;</td><td>Gather all 50 members <em>only</em> on cropped energy ROIs or lat strips via <code>Pipeline</code> <code>sync</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="slide-footer">
+        <span>Spread-Calibrated Ensemble &amp; Energy-Risk Pipeline</span><span>Slide 10 / 11</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 11: SUMMARY & NEXT STEPS -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="slide-kicker">10. Verification &amp; Next Execution Tiers</div>
+          <h2>Ready-to-Run Handoff: MacBook Pro (MPS) &rarr; Google Colab T4</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <div class="grid-2">
+          <div class="card ok-left">
+            <h3>Completed &amp; Verified Locally (Step 1)</h3>
+            <ul>
+              <li><strong>4 lean modules</strong> on branch <code>feat/spread-calibrated-energy-risk</code> reusing <code>Brown</code>, <code>BredVector</code>, <code>DerivedWS</code>, <code>crps</code>, <code>skill_spread</code>, <code>brier_score</code>, <code>log_spectral_distance</code>.</li>
+              <li><strong>14/14 <code>pytest</code> passing</strong> (exact <code>1e-5</code> streaming equivalence, antithetic zero-mean, DP schedule, <i>O</i>(1) memory).</li>
+              <li><strong>Real ARCO-ERA5 Switzerland ablation</strong> verified IC–rollout coupling, 72 h backscatter activation, and &minus;32% CRPS / &minus;52% 96 h blur gains.</li>
+            </ul>
+          </div>
+          <div class="card accent-left">
+            <h3>Next Steps: Pretrained Global <code>FCN</code> (Steps 2 &amp; 4)</h3>
+            <ul>
+              <li><strong>Step 2 — MacBook Pro MPS (~2–3 min):</strong><br/><code>PYTORCH_ENABLE_MPS_FALLBACK=1 python experiments/run_ablation.py --model fcn --mode smoke --device mps</code><br/>Checks <code>FCN</code> SSR bracketing before Colab.</li>
+              <li><strong>Step 4 — Google Colab T4 (&le; 1 h):</strong><br/>Open <code>experiments/colab_t4_ablation.ipynb</code> &rarr; 23-config 72 h coupled calib + 6 dates, <i>M</i>=20, 96 h (~35–42 min on 16 GB T4).</li>
+              <li><strong>1-Command Refresh:</strong> Re-run <code>plot_results.py</code> on <code>fcn_colab_t4_results.json</code> to update all figures automatically.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="card" style="background:#F3F7FB; font-size:13px;">
+          <strong>Key Open Research Directions:</strong> (1) Lead-dependent variance inflation to close the remaining 96 h storm SSR gap (0.52 &rarr; 1.0); (2) coupling calibrated synoptic ensembles with <code>CorrDiff</code> km-scale downscaling over Swiss Alpine orography.
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>Spread-Calibrated Ensemble &amp; Energy-Risk Pipeline</span><span>Slide 11 / 11</span>
+      </div>
+    </section>
+
+  </div>
+
+  <nav class="nav-bar" aria-label="Slide Navigation">
+    <button id="prevBtn" type="button">&larr; Prev</button>
+    <span id="counter">1 / 11</span>
+    <div class="progress-track"><div id="progressFill" class="progress-fill" style="width:9%;"></div></div>
+    <button id="nextBtn" type="button">Next &rarr;</button>
+  </nav>
+
+  <script>
+    (function () {
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+      const counter = document.getElementById('counter');
+      const fill = document.getElementById('progressFill');
+      let idx = 0;
+
+      function render() {
+        slides.forEach((s, i) => s.classList.toggle('active', i === idx));
+        counter.textContent = (idx + 1) + ' / ' + slides.length;
+        fill.style.width = (((idx + 1) / slides.length) * 100).toFixed(1) + '%';
+        prevBtn.disabled = idx === 0;
+        nextBtn.disabled = idx === slides.length - 1;
+      }
+
+      function step(delta) {
+        idx = Math.max(0, Math.min(slides.length - 1, idx + delta));
+        render();
+      }
+
+      prevBtn.addEventListener('click', () => step(-1));
+      nextBtn.addEventListener('click', () => step(1));
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); step(1); }
+        else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); step(-1); }
+        else if (e.key === 'Home') { e.preventDefault(); idx = 0; render(); }
+        else if (e.key === 'End') { e.preventDefault(); idx = slides.length - 1; render(); }
+      });
+      render();
+    })();
+  </script>
+</body>
+</html>

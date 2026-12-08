@@ -20,5 +20,6 @@ from .bv import BredVector  # noqa
 from .gaussian import CorrelatedSphericalGaussian, Gaussian  # noqa
 from .hcbv import HemisphericCentredBredVector  # noqa
 from .lagged import LaggedEnsemble  # noqa
+from .multiscale import MultiScaleVariablePerturbation  # noqa
 from .spherical import SphericalGaussian  # noqa
 from .zero import Zero  # noqa
