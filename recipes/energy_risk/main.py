@@ -69,7 +69,9 @@ SEED = 2020
 # Quick joint scan: log-spaced grids, few members, one date, full 5-day rollouts.
 EXPLORE_IC_AMPS = (0.05, 0.15, 0.4)
 EXPLORE_SPPT_AMPS = (0.0, 0.03, 0.1, 0.3)
-# SPPT amplitude of t2m relative to other variables (default 0.3, see Section 3.1).
+# SPPT amplitude of t2m relative to other variables. Runs named without a
+# "_t2m" suffix predate this sweep and used t2m_amp=0.3; full SPPT (1.0) scored
+# best, so it is now the default.
 EXPLORE_T2M_AMPS = (0.0, 0.1, 0.3, 1.0)
 
 
@@ -85,7 +87,7 @@ class Config:
     nsteps: int = 20  # 5 days of 6 h steps
     case_time: str | None = None
     member_chunk: int = 4  # members per FCN forward pass (activation memory)
-    t2m_amp: float = 0.3  # SPPT amplitude of t2m relative to other variables
+    t2m_amp: float = 1.0  # SPPT amplitude of t2m relative to other variables
 
 
 class CaseRecorder:
@@ -334,8 +336,9 @@ def main() -> None:
         ]
         paths = {}
         for a, s in dict.fromkeys(grid):
+            suffix = f"_t2m{Config.t2m_amp}" if s > 0 else ""
             cfg = Config(
-                f"explore_{tag}_m{args.nensemble}_ic{a}_sppt{s}",
+                f"explore_{tag}_m{args.nensemble}_ic{a}_sppt{s}{suffix}",
                 a,
                 s,
                 times=times,
@@ -383,10 +386,11 @@ def main() -> None:
         rows = []
         for t in EXPLORE_T2M_AMPS:
             name = f"{prefix}_sppt{args.sppt_amp}"
-            path = args.out / f"{name}.nc"  # the joint scan's default t2m_amp
-            if t != Config.t2m_amp or not path.exists():
-                name = f"{name}_t2m{t}"
-                path = args.out / f"{name}.nc"
+            legacy = args.out / f"{name}.nc"  # scan run from before the sweep
+            name = f"{name}_t2m{t}"
+            path = args.out / f"{name}.nc"
+            if t == 0.3 and legacy.exists() and not path.exists():
+                path = legacy
             if not path.exists():
                 cfg = Config(
                     name,

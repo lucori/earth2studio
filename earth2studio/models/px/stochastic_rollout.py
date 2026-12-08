@@ -37,10 +37,6 @@ DEFAULT_SPPT_SCALES: tuple[tuple[float, float, float], ...] = (
     (2.0e6, 720.0, 0.06),
 )
 
-#: The 6 h t2m tendency is dominated by the deterministic diurnal cycle, so SPPT
-#: scales it down rather than amplifying solar heating and cooling.
-DEFAULT_PER_VARIABLE_AMPLITUDE: dict[str, float] = {"t2m": 0.3}
-
 # CorrelatedSphericalField builds its spectral variance for a fixed 6 h step.
 _FIELD_DT_HOURS = 6.0
 
@@ -103,9 +99,8 @@ class StochasticRollout(torch.nn.Module, PrognosticMixin):
         ``(length scale m, time scale h, std)`` of each pattern component, by
         default :data:`DEFAULT_SPPT_SCALES`
     per_variable_amplitude : Mapping[str, float] | None, optional
-        Amplitude ``a_v`` in [0, 1] per variable; unlisted variables use 1. None
-        applies :data:`DEFAULT_PER_VARIABLE_AMPLITUDE` to the variables the model
-        has, by default None
+        Amplitude ``a_v`` in [0, 1] per variable; unlisted variables use 1, as in
+        standard SPPT. None perturbs every variable fully, by default None
     nonnegative : Sequence[str], optional
         Variables floored at zero after perturbation (e.g. humidity), by default ()
     seed : int, optional
@@ -160,11 +155,7 @@ class StochasticRollout(torch.nn.Module, PrognosticMixin):
 
         variables = [str(v) for v in input_coords["variable"].values]
         if per_variable_amplitude is None:
-            per_variable_amplitude = {
-                k: v
-                for k, v in DEFAULT_PER_VARIABLE_AMPLITUDE.items()
-                if k in variables
-            }
+            per_variable_amplitude = {}
         unknown = set(per_variable_amplitude) - set(variables)
         if unknown:
             raise ValueError(f"Unknown variables in per_variable_amplitude: {unknown}")

@@ -107,13 +107,18 @@ def test_seed_reproduces_and_members_differ():
 
 
 def test_tendency_multiplier_bounded_and_variable_aware():
-    model = _model(amp=5.0)  # saturate the clip
-    for tend in _tendency(model, _x()):
+    # By default every variable shares one fully weighted pattern.
+    for tend in _tendency(_model(amp=5.0), _x()):  # saturate the clip
         assert tend.min() >= 0.0 - 1e-6  # 1 + r_v >= 0: no sign flips
         assert tend.max() <= 2.0 + 1e-6
         r_t2m = tend[..., VARIABLES.index("t2m"), :, :] - 1.0
         r_u = tend[..., VARIABLES.index("u100m"), :, :] - 1.0
-        # Shared pattern, t2m scaled by the default 0.3.
+        assert torch.allclose(r_t2m, r_u, atol=1e-5)
+    # per_variable_amplitude scales one variable's share of the same pattern.
+    model = _model(amp=5.0, per_variable_amplitude={"t2m": 0.3})
+    for tend in _tendency(model, _x()):
+        r_t2m = tend[..., VARIABLES.index("t2m"), :, :] - 1.0
+        r_u = tend[..., VARIABLES.index("u100m"), :, :] - 1.0
         assert torch.allclose(r_t2m, 0.3 * r_u, atol=1e-5)
         assert r_t2m.abs().max() <= 0.3 + 1e-6
 
