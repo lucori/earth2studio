@@ -53,6 +53,7 @@ from earth2studio.models.dx.tc_tracking import (
     TCTrackerWuDuan,
 )
 from earth2studio.models.dx.wind_gust import WindgustAFNO  # noqa
+from earth2studio.models.dx.wind_power import PowerCurveConfig, WindPowerCF
 
 __all__ = [
     "ClimateNet",
@@ -68,5 +69,6 @@ __all__ = [
     "SolarRadiationAFNO6H",
     "StormScopeDxNSRDB",
     "WindgustAFNO",
+    "WindPowerCF",
     "OrbitGlobalPrecip",
 ]
