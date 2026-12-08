@@ -69,6 +69,8 @@ SEED = 2020
 # Quick joint scan: log-spaced grids, few members, one date, full 5-day rollouts.
 EXPLORE_IC_AMPS = (0.05, 0.15, 0.4)
 EXPLORE_SPPT_AMPS = (0.0, 0.03, 0.1, 0.3)
+# SPPT amplitude of t2m relative to other variables (default 0.3, see Section 3.1).
+EXPLORE_T2M_AMPS = (0.0, 0.1, 0.3, 1.0)
 
 
 @dataclass
@@ -83,6 +85,7 @@ class Config:
     nsteps: int = 20  # 5 days of 6 h steps
     case_time: str | None = None
     member_chunk: int = 4  # members per FCN forward pass (activation memory)
+    t2m_amp: float = 0.3  # SPPT amplitude of t2m relative to other variables
 
 
 class CaseRecorder:
@@ -179,7 +182,13 @@ def run(cfg: Config, model: FCN, truth: DataArrayFile, out: Path) -> xr.Dataset:
     # but FCN's forward pass sees member_chunk members at a time.
     base = MemberChunked(model, cfg.member_chunk)
     prognostic = (
-        StochasticRollout(base, amp=cfg.sppt_amp, nonnegative=NONNEGATIVE, seed=SEED)
+        StochasticRollout(
+            base,
+            amp=cfg.sppt_amp,
+            per_variable_amplitude={"t2m": cfg.t2m_amp},
+            nonnegative=NONNEGATIVE,
+            seed=SEED,
+        )
         if cfg.sppt_amp > 0
         else base
     )
@@ -282,7 +291,9 @@ def explore_table(paths: dict[tuple[float, float], Path]) -> str:
 def main() -> None:
     """Command-line entry point."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("mode", choices=["smoke", "tune", "explore", "evaluate"])
+    parser.add_argument(
+        "mode", choices=["smoke", "tune", "explore", "explore-t2m", "evaluate"]
+    )
     parser.add_argument("--explore-times", nargs="+", default=TUNING_TIMES[:1])
     parser.add_argument("--ic-amp", type=float, default=None)
     parser.add_argument("--sppt-amp", type=float, default=None)
@@ -326,6 +337,64 @@ def main() -> None:
         table = explore_table(paths)
         (args.out / f"explore_{tag}_m{args.nensemble}.txt").write_text(table)
         logger.success("joint scan done\n" + table)
+        return
+
+    if args.mode == "explore-t2m":
+        # t2m SPPT amplitude at one (ic_amp, sppt_amp) of the joint scan.
+        if args.ic_amp is None or args.sppt_amp is None:
+            raise SystemExit("explore-t2m needs --ic-amp and --sppt-amp")
+        times = args.explore_times
+        tag = "_".join(t[5:10] for t in times)
+        truth = build_truth_cache(times, 20, args.out / f"truth_explore_{tag}.nc")
+        prefix = f"explore_{tag}_m{args.nensemble}_ic{args.ic_amp}"
+        baseline = args.out / f"{prefix}_sppt0.0.nc"
+        if not baseline.exists():
+            run(
+                Config(
+                    baseline.stem,
+                    args.ic_amp,
+                    times=times,
+                    nensemble=args.nensemble,
+                    member_chunk=args.member_chunk,
+                ),
+                model,
+                truth,
+                args.out,
+            )
+        ref = xr.open_dataset(baseline)["crps"].mean("time")
+        rows = []
+        for t in EXPLORE_T2M_AMPS:
+            name = f"{prefix}_sppt{args.sppt_amp}"
+            path = args.out / f"{name}.nc"  # the joint scan's default t2m_amp
+            if t != Config.t2m_amp or not path.exists():
+                name = f"{name}_t2m{t}"
+                path = args.out / f"{name}.nc"
+            if not path.exists():
+                cfg = Config(
+                    name,
+                    args.ic_amp,
+                    args.sppt_amp,
+                    times=times,
+                    nensemble=args.nensemble,
+                    member_chunk=args.member_chunk,
+                    t2m_amp=t,
+                )
+                run(cfg, model, truth, args.out)
+            ds = xr.open_dataset(path)
+            rel = (ds["crps"].mean("time") / ref).isel(lead_time=slice(1, None))
+            m = int(ds.attrs["nensemble"])
+            ssr = np.sqrt(
+                (m + 1) / m * ds["spread2"].mean("time") / ds["mse"].mean("time")
+            ).sel(variable="t2m")
+            rows.append(
+                f"t2m_amp={t:<4} t2m CRPS vs no SPPT, all leads "
+                f"{float(rel.sel(variable='t2m').mean()):.3f}, days 3-5 "
+                f"{float(rel.sel(variable='t2m').isel(lead_time=slice(11, None)).mean()):.3f}"
+                f" | ws {float(rel.sel(variable='ws100m').mean()):.3f} | t2m SSR "
+                f"d1/d3/d5 {float(ssr[4]):.2f}/{float(ssr[12]):.2f}/{float(ssr[20]):.2f}"
+            )
+            logger.info("t2m sweep so far\n" + "\n".join(rows))
+        logger.success("t2m sweep done\n" + "\n".join(rows))
         return
 
     if args.mode == "tune":
