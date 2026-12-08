@@ -66,6 +66,9 @@ SPPT_AMPS = (0.1, 0.25, 0.5, 1.0, 2.0)
 TRUTH_VARIABLES = ["z500", "t2m", "u100m", "v100m"]
 NONNEGATIVE = ("tcwv", "r500", "r850")
 SEED = 2020
+# Quick joint scan: log-spaced grids, few members, one date, full 5-day rollouts.
+EXPLORE_IC_AMPS = (0.05, 0.15, 0.4)
+EXPLORE_SPPT_AMPS = (0.0, 0.03, 0.1, 0.3)
 
 
 @dataclass
@@ -254,10 +257,33 @@ def sweep(
     return best, scores
 
 
+def explore_table(paths: dict[tuple[float, float], Path]) -> str:
+    """Relative CRPS per variable and 100 m wind SSR by lead for a joint scan."""
+    ref = xr.open_dataset(paths[min(paths)])["crps"].mean("time")
+    rows = []
+    for (a, s), path in sorted(paths.items()):
+        ds = xr.open_dataset(path)
+        crps = ds["crps"].mean("time")
+        rel = (crps.mean("lead_time") / ref.mean("lead_time")).values
+        late = (crps / ref).isel(lead_time=slice(12, None)).mean("lead_time").values
+        m = int(ds.attrs["nensemble"])
+        ssr = np.sqrt(
+            (m + 1) / m * ds["spread2"].mean("time") / ds["mse"].mean("time")
+        ).sel(variable="ws100m")
+        rows.append(
+            f"a={a:<5} alpha={s:<5} rel CRPS {rel.mean():.3f} "
+            f"(z500/t2m/ws {rel[0]:.3f}/{rel[1]:.3f}/{rel[2]:.3f}) "
+            f"days3-5 {late.mean():.3f} | ws SSR d1/d3/d5 "
+            f"{float(ssr[4]):.2f}/{float(ssr[12]):.2f}/{float(ssr[20]):.2f}"
+        )
+    return "\n".join(rows)
+
+
 def main() -> None:
     """Command-line entry point."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("mode", choices=["smoke", "tune", "evaluate"])
+    parser.add_argument("mode", choices=["smoke", "tune", "explore", "evaluate"])
+    parser.add_argument("--explore-times", nargs="+", default=TUNING_TIMES[:1])
     parser.add_argument("--ic-amp", type=float, default=None)
     parser.add_argument("--sppt-amp", type=float, default=None)
     parser.add_argument("--nensemble", type=int, default=16)
@@ -275,6 +301,31 @@ def main() -> None:
         for name, sppt in (("smoke_A", 0.0), ("smoke_B", args.sppt_amp)):
             smoke = Config(name, args.ic_amp, sppt, [CASE_TIME], 2, 2, CASE_TIME)
             run(smoke, model, truth, args.out)
+        return
+
+    if args.mode == "explore":
+        times = args.explore_times
+        tag = "_".join(t[5:10] for t in times)
+        truth = build_truth_cache(times, 20, args.out / f"truth_explore_{tag}.nc")
+        paths = {}
+        for a in EXPLORE_IC_AMPS:
+            for s in EXPLORE_SPPT_AMPS:
+                cfg = Config(
+                    f"explore_{tag}_m{args.nensemble}_ic{a}_sppt{s}",
+                    a,
+                    s,
+                    times=times,
+                    nensemble=args.nensemble,
+                    member_chunk=args.member_chunk,
+                )
+                path = args.out / f"{cfg.name}.nc"
+                if not path.exists():
+                    run(cfg, model, truth, args.out)
+                paths[(a, s)] = path
+                logger.info("scan so far\n" + explore_table(paths))
+        table = explore_table(paths)
+        (args.out / f"explore_{tag}_m{args.nensemble}.txt").write_text(table)
+        logger.success("joint scan done\n" + table)
         return
 
     if args.mode == "tune":
